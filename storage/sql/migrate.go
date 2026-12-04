@@ -512,4 +512,14 @@ var migrations = []migration{
 			`alter table auth_session add column connector_data bytea;`,
 		},
 	},
+	{
+		stmts: []string{
+			`
+			alter table device_request
+				add column code_challenge text not null default '';`,
+			`
+			alter table device_request
+				add column code_challenge_method text not null default '';`,
+		},
+	},
 }

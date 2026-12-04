@@ -183,6 +183,7 @@ func (h *Handler) createDeviceAuthorization(ctx context.Context, req deviceCodeR
 		ClientSecret: req.clientSecret,
 		Scopes:       req.scopes,
 		Expiry:       expireTime,
+		PKCE:         req.pkce,
 	}); err != nil {
 		h.Logger.ErrorContext(ctx, "failed to store device request", "err", err)
 		return nil, &deviceFlowError{status: http.StatusInternalServerError, code: oauth2.InvalidRequest}
@@ -303,6 +304,14 @@ func (h *Handler) verifyUserCode(w http.ResponseWriter, r *http.Request) {
 	q.Set("response_type", "code")
 	q.Set("redirect_uri", h.IssuerURL.AbsPath(oauth2.DeviceCallbackURI))
 	q.Set("scope", strings.Join(deviceRequest.Scopes, " "))
+	// Carry the device's PKCE challenge through /auth: the approval request must
+	// satisfy the pkce.enforce check, and the challenge gets bound to the issued
+	// auth code. The code_verifier is verified later at the device_code grant,
+	// against the challenge stored on the device token.
+	if deviceRequest.PKCE.CodeChallenge != "" {
+		q.Set("code_challenge", deviceRequest.PKCE.CodeChallenge)
+		q.Set("code_challenge_method", deviceRequest.PKCE.CodeChallengeMethod)
+	}
 	u.RawQuery = q.Encode()
 
 	http.Redirect(w, r, u.String(), http.StatusFound)

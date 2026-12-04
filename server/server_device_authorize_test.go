@@ -132,12 +132,14 @@ func TestVerifyCodeResponse(t *testing.T) {
 	now := func() time.Time { return t0 }
 
 	tests := []struct {
-		testName             string
-		testDeviceRequest    storage.DeviceRequest
-		userCode             string
-		expectedResponseCode int
-		expectedAuthPath     string
-		shouldRedirectToAuth bool
+		testName                    string
+		testDeviceRequest           storage.DeviceRequest
+		userCode                    string
+		expectedResponseCode        int
+		expectedAuthPath            string
+		shouldRedirectToAuth        bool
+		expectedCodeChallenge       string
+		expectedCodeChallengeMethod string
 	}{
 		{
 			testName: "Unknown user code",
@@ -189,6 +191,26 @@ func TestVerifyCodeResponse(t *testing.T) {
 			expectedAuthPath:     "/auth",
 			shouldRedirectToAuth: true,
 		},
+		{
+			testName: "Valid user code with PKCE, expect challenge carried to auth endpoint",
+			testDeviceRequest: storage.DeviceRequest{
+				UserCode:   "ABCD-WXYZ",
+				DeviceCode: "f00bar",
+				ClientID:   "testclient",
+				Scopes:     []string{"openid", "profile", "offline_access"},
+				Expiry:     now().Add(5 * time.Minute),
+				PKCE: storage.PKCE{
+					CodeChallenge:       "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+					CodeChallengeMethod: "S256",
+				},
+			},
+			userCode:                    "ABCD-WXYZ",
+			expectedResponseCode:        http.StatusFound,
+			expectedAuthPath:            "/auth",
+			shouldRedirectToAuth:        true,
+			expectedCodeChallenge:       "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+			expectedCodeChallengeMethod: "S256",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.testName, func(t *testing.T) {
@@ -239,6 +261,17 @@ func TestVerifyCodeResponse(t *testing.T) {
 				// Check that redirect_uri parameter contains /device/callback
 				if !strings.Contains(location, "redirect_uri=%2Fnon-root-path%2Fdevice%2Fcallback") {
 					t.Errorf("Invalid redirect_uri parameter. Expected to contain /device/callback (URL encoded), got %v", location)
+				}
+
+				// Check that the device's PKCE challenge is carried to /auth.
+				if tc.expectedCodeChallenge != "" {
+					q := redirectURL.Query()
+					if q.Get("code_challenge") != tc.expectedCodeChallenge {
+						t.Errorf("Invalid code_challenge parameter. Expected %q got %q", tc.expectedCodeChallenge, q.Get("code_challenge"))
+					}
+					if q.Get("code_challenge_method") != tc.expectedCodeChallengeMethod {
+						t.Errorf("Invalid code_challenge_method parameter. Expected %q got %q", tc.expectedCodeChallengeMethod, q.Get("code_challenge_method"))
+					}
 				}
 			}
 		})

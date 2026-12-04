@@ -15,6 +15,8 @@ func (d *Database) CreateDeviceRequest(ctx context.Context, request storage.Devi
 		SetScopes(request.Scopes).
 		SetUserCode(request.UserCode).
 		SetDeviceCode(request.DeviceCode).
+		SetCodeChallenge(request.PKCE.CodeChallenge).
+		SetCodeChallengeMethod(request.PKCE.CodeChallengeMethod).
 		// Save utc time into database because ent doesn't support comparing dates with different timezones
 		SetExpiry(request.Expiry.UTC()).
 		Save(ctx)

@@ -117,6 +117,34 @@ func (_u *DeviceRequestUpdate) SetNillableExpiry(v *time.Time) *DeviceRequestUpd
 	return _u
 }
 
+// SetCodeChallenge sets the "code_challenge" field.
+func (_u *DeviceRequestUpdate) SetCodeChallenge(v string) *DeviceRequestUpdate {
+	_u.mutation.SetCodeChallenge(v)
+	return _u
+}
+
+// SetNillableCodeChallenge sets the "code_challenge" field if the given value is not nil.
+func (_u *DeviceRequestUpdate) SetNillableCodeChallenge(v *string) *DeviceRequestUpdate {
+	if v != nil {
+		_u.SetCodeChallenge(*v)
+	}
+	return _u
+}
+
+// SetCodeChallengeMethod sets the "code_challenge_method" field.
+func (_u *DeviceRequestUpdate) SetCodeChallengeMethod(v string) *DeviceRequestUpdate {
+	_u.mutation.SetCodeChallengeMethod(v)
+	return _u
+}
+
+// SetNillableCodeChallengeMethod sets the "code_challenge_method" field if the given value is not nil.
+func (_u *DeviceRequestUpdate) SetNillableCodeChallengeMethod(v *string) *DeviceRequestUpdate {
+	if v != nil {
+		_u.SetCodeChallengeMethod(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DeviceRequestMutation object of the builder.
 func (_u *DeviceRequestUpdate) Mutation() *DeviceRequestMutation {
 	return _u.mutation
@@ -206,6 +234,12 @@ func (_u *DeviceRequestUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	}
 	if value, ok := _u.mutation.Expiry(); ok {
 		_spec.SetField(devicerequest.FieldExpiry, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.CodeChallenge(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallenge, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CodeChallengeMethod(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -311,6 +345,34 @@ func (_u *DeviceRequestUpdateOne) SetExpiry(v time.Time) *DeviceRequestUpdateOne
 func (_u *DeviceRequestUpdateOne) SetNillableExpiry(v *time.Time) *DeviceRequestUpdateOne {
 	if v != nil {
 		_u.SetExpiry(*v)
+	}
+	return _u
+}
+
+// SetCodeChallenge sets the "code_challenge" field.
+func (_u *DeviceRequestUpdateOne) SetCodeChallenge(v string) *DeviceRequestUpdateOne {
+	_u.mutation.SetCodeChallenge(v)
+	return _u
+}
+
+// SetNillableCodeChallenge sets the "code_challenge" field if the given value is not nil.
+func (_u *DeviceRequestUpdateOne) SetNillableCodeChallenge(v *string) *DeviceRequestUpdateOne {
+	if v != nil {
+		_u.SetCodeChallenge(*v)
+	}
+	return _u
+}
+
+// SetCodeChallengeMethod sets the "code_challenge_method" field.
+func (_u *DeviceRequestUpdateOne) SetCodeChallengeMethod(v string) *DeviceRequestUpdateOne {
+	_u.mutation.SetCodeChallengeMethod(v)
+	return _u
+}
+
+// SetNillableCodeChallengeMethod sets the "code_challenge_method" field if the given value is not nil.
+func (_u *DeviceRequestUpdateOne) SetNillableCodeChallengeMethod(v *string) *DeviceRequestUpdateOne {
+	if v != nil {
+		_u.SetCodeChallengeMethod(*v)
 	}
 	return _u
 }
@@ -434,6 +496,12 @@ func (_u *DeviceRequestUpdateOne) sqlSave(ctx context.Context) (_node *DeviceReq
 	}
 	if value, ok := _u.mutation.Expiry(); ok {
 		_spec.SetField(devicerequest.FieldExpiry, field.TypeTime, value)
+	}
+	if value, ok := _u.mutation.CodeChallenge(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallenge, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CodeChallengeMethod(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
 	}
 	_node = &DeviceRequest{config: _u.config}
 	_spec.Assign = _node.assignValues

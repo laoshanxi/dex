@@ -178,6 +178,10 @@ func toStorageDeviceRequest(r *db.DeviceRequest) storage.DeviceRequest {
 		ClientSecret: r.ClientSecret,
 		Scopes:       r.Scopes,
 		Expiry:       r.Expiry,
+		PKCE: storage.PKCE{
+			CodeChallenge:       r.CodeChallenge,
+			CodeChallengeMethod: r.CodeChallengeMethod,
+		},
 	}
 }
 

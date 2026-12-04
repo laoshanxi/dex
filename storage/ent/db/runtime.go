@@ -160,6 +160,14 @@ func init() {
 	devicerequestDescClientID := devicerequestFields[2].Descriptor()
 	// devicerequest.ClientIDValidator is a validator for the "client_id" field. It is called by the builders before save.
 	devicerequest.ClientIDValidator = devicerequestDescClientID.Validators[0].(func(string) error)
+	// devicerequestDescCodeChallenge is the schema descriptor for code_challenge field.
+	devicerequestDescCodeChallenge := devicerequestFields[6].Descriptor()
+	// devicerequest.DefaultCodeChallenge holds the default value on creation for the code_challenge field.
+	devicerequest.DefaultCodeChallenge = devicerequestDescCodeChallenge.Default.(string)
+	// devicerequestDescCodeChallengeMethod is the schema descriptor for code_challenge_method field.
+	devicerequestDescCodeChallengeMethod := devicerequestFields[7].Descriptor()
+	// devicerequest.DefaultCodeChallengeMethod holds the default value on creation for the code_challenge_method field.
+	devicerequest.DefaultCodeChallengeMethod = devicerequestDescCodeChallengeMethod.Default.(string)
 	devicetokenFields := schema.DeviceToken{}.Fields()
 	_ = devicetokenFields
 	// devicetokenDescDeviceCode is the schema descriptor for device_code field.

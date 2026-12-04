@@ -8,12 +8,14 @@ import (
 /* Original SQL table:
 create table device_request
 (
-    user_code     text      not null  primary key,
-    device_code   text      not null,
-    client_id     text      not null,
-    client_secret text,
-    scopes        blob      not null,
-    expiry        timestamp not null
+    user_code             text      not null  primary key,
+    device_code           text      not null,
+    client_id             text      not null,
+    client_secret         text,
+    scopes                blob      not null,
+    expiry                timestamp not null,
+    code_challenge        text default '' not null,
+    code_challenge_method text default '' not null
 );
 */
 
@@ -41,6 +43,12 @@ func (DeviceRequest) Fields() []ent.Field {
 			Optional(),
 		field.Time("expiry").
 			SchemaType(timeSchema),
+		field.Text("code_challenge").
+			SchemaType(textSchema).
+			Default(""),
+		field.Text("code_challenge_method").
+			SchemaType(textSchema).
+			Default(""),
 	}
 }
 

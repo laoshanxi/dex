@@ -696,6 +696,9 @@ type DeviceRequest struct {
 	Scopes []string
 	// The expire time
 	Expiry time.Time
+	// PKCE challenge presented by the device at the authorization request, so it
+	// can be carried through the browser approval and verified at the token poll.
+	PKCE PKCE
 }
 
 // DeviceToken is a structure which represents the actual token of an authorized device and its rotation parameters

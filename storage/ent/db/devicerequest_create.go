@@ -56,6 +56,34 @@ func (_c *DeviceRequestCreate) SetExpiry(v time.Time) *DeviceRequestCreate {
 	return _c
 }
 
+// SetCodeChallenge sets the "code_challenge" field.
+func (_c *DeviceRequestCreate) SetCodeChallenge(v string) *DeviceRequestCreate {
+	_c.mutation.SetCodeChallenge(v)
+	return _c
+}
+
+// SetNillableCodeChallenge sets the "code_challenge" field if the given value is not nil.
+func (_c *DeviceRequestCreate) SetNillableCodeChallenge(v *string) *DeviceRequestCreate {
+	if v != nil {
+		_c.SetCodeChallenge(*v)
+	}
+	return _c
+}
+
+// SetCodeChallengeMethod sets the "code_challenge_method" field.
+func (_c *DeviceRequestCreate) SetCodeChallengeMethod(v string) *DeviceRequestCreate {
+	_c.mutation.SetCodeChallengeMethod(v)
+	return _c
+}
+
+// SetNillableCodeChallengeMethod sets the "code_challenge_method" field if the given value is not nil.
+func (_c *DeviceRequestCreate) SetNillableCodeChallengeMethod(v *string) *DeviceRequestCreate {
+	if v != nil {
+		_c.SetCodeChallengeMethod(*v)
+	}
+	return _c
+}
+
 // Mutation returns the DeviceRequestMutation object of the builder.
 func (_c *DeviceRequestCreate) Mutation() *DeviceRequestMutation {
 	return _c.mutation
@@ -63,6 +91,7 @@ func (_c *DeviceRequestCreate) Mutation() *DeviceRequestMutation {
 
 // Save creates the DeviceRequest in the database.
 func (_c *DeviceRequestCreate) Save(ctx context.Context) (*DeviceRequest, error) {
+	_c.defaults()
 	return withHooks(ctx, _c.sqlSave, _c.mutation, _c.hooks)
 }
 
@@ -85,6 +114,18 @@ func (_c *DeviceRequestCreate) Exec(ctx context.Context) error {
 func (_c *DeviceRequestCreate) ExecX(ctx context.Context) {
 	if err := _c.Exec(ctx); err != nil {
 		panic(err)
+	}
+}
+
+// defaults sets the default values of the builder before save.
+func (_c *DeviceRequestCreate) defaults() {
+	if _, ok := _c.mutation.CodeChallenge(); !ok {
+		v := devicerequest.DefaultCodeChallenge
+		_c.mutation.SetCodeChallenge(v)
+	}
+	if _, ok := _c.mutation.CodeChallengeMethod(); !ok {
+		v := devicerequest.DefaultCodeChallengeMethod
+		_c.mutation.SetCodeChallengeMethod(v)
 	}
 }
 
@@ -119,6 +160,12 @@ func (_c *DeviceRequestCreate) check() error {
 	}
 	if _, ok := _c.mutation.Expiry(); !ok {
 		return &ValidationError{Name: "expiry", err: errors.New(`db: missing required field "DeviceRequest.expiry"`)}
+	}
+	if _, ok := _c.mutation.CodeChallenge(); !ok {
+		return &ValidationError{Name: "code_challenge", err: errors.New(`db: missing required field "DeviceRequest.code_challenge"`)}
+	}
+	if _, ok := _c.mutation.CodeChallengeMethod(); !ok {
+		return &ValidationError{Name: "code_challenge_method", err: errors.New(`db: missing required field "DeviceRequest.code_challenge_method"`)}
 	}
 	return nil
 }
@@ -170,6 +217,14 @@ func (_c *DeviceRequestCreate) createSpec() (*DeviceRequest, *sqlgraph.CreateSpe
 		_spec.SetField(devicerequest.FieldExpiry, field.TypeTime, value)
 		_node.Expiry = value
 	}
+	if value, ok := _c.mutation.CodeChallenge(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallenge, field.TypeString, value)
+		_node.CodeChallenge = value
+	}
+	if value, ok := _c.mutation.CodeChallengeMethod(); ok {
+		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
+		_node.CodeChallengeMethod = value
+	}
 	return _node, _spec
 }
 
@@ -191,6 +246,7 @@ func (_c *DeviceRequestCreateBulk) Save(ctx context.Context) ([]*DeviceRequest, 
 	for i := range _c.builders {
 		func(i int, root context.Context) {
 			builder := _c.builders[i]
+			builder.defaults()
 			var mut Mutator = MutateFunc(func(ctx context.Context, m Mutation) (Value, error) {
 				mutation, ok := m.(*DeviceRequestMutation)
 				if !ok {

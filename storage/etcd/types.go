@@ -386,22 +386,26 @@ func toStorageAuthSession(s AuthSession) storage.AuthSession {
 
 // DeviceRequest is a mirrored struct from storage with JSON struct tags
 type DeviceRequest struct {
-	UserCode     string    `json:"user_code"`
-	DeviceCode   string    `json:"device_code"`
-	ClientID     string    `json:"client_id"`
-	ClientSecret string    `json:"client_secret"`
-	Scopes       []string  `json:"scopes"`
-	Expiry       time.Time `json:"expiry"`
+	UserCode            string    `json:"user_code"`
+	DeviceCode          string    `json:"device_code"`
+	ClientID            string    `json:"client_id"`
+	ClientSecret        string    `json:"client_secret"`
+	Scopes              []string  `json:"scopes"`
+	Expiry              time.Time `json:"expiry"`
+	CodeChallenge       string    `json:"code_challenge,omitempty"`
+	CodeChallengeMethod string    `json:"code_challenge_method,omitempty"`
 }
 
 func fromStorageDeviceRequest(d storage.DeviceRequest) DeviceRequest {
 	return DeviceRequest{
-		UserCode:     d.UserCode,
-		DeviceCode:   d.DeviceCode,
-		ClientID:     d.ClientID,
-		ClientSecret: d.ClientSecret,
-		Scopes:       d.Scopes,
-		Expiry:       d.Expiry,
+		UserCode:            d.UserCode,
+		DeviceCode:          d.DeviceCode,
+		ClientID:            d.ClientID,
+		ClientSecret:        d.ClientSecret,
+		Scopes:              d.Scopes,
+		Expiry:              d.Expiry,
+		CodeChallenge:       d.PKCE.CodeChallenge,
+		CodeChallengeMethod: d.PKCE.CodeChallengeMethod,
 	}
 }
 
@@ -413,6 +417,10 @@ func toStorageDeviceRequest(d DeviceRequest) storage.DeviceRequest {
 		ClientSecret: d.ClientSecret,
 		Scopes:       d.Scopes,
 		Expiry:       d.Expiry,
+		PKCE: storage.PKCE{
+			CodeChallenge:       d.CodeChallenge,
+			CodeChallengeMethod: d.CodeChallengeMethod,
+		},
 	}
 }
 
