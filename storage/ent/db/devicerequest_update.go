@@ -145,6 +145,20 @@ func (_u *DeviceRequestUpdate) SetNillableCodeChallengeMethod(v *string) *Device
 	return _u
 }
 
+// SetCodeVerifier sets the "code_verifier" field.
+func (_u *DeviceRequestUpdate) SetCodeVerifier(v string) *DeviceRequestUpdate {
+	_u.mutation.SetCodeVerifier(v)
+	return _u
+}
+
+// SetNillableCodeVerifier sets the "code_verifier" field if the given value is not nil.
+func (_u *DeviceRequestUpdate) SetNillableCodeVerifier(v *string) *DeviceRequestUpdate {
+	if v != nil {
+		_u.SetCodeVerifier(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DeviceRequestMutation object of the builder.
 func (_u *DeviceRequestUpdate) Mutation() *DeviceRequestMutation {
 	return _u.mutation
@@ -240,6 +254,9 @@ func (_u *DeviceRequestUpdate) sqlSave(ctx context.Context) (_node int, err erro
 	}
 	if value, ok := _u.mutation.CodeChallengeMethod(); ok {
 		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CodeVerifier(); ok {
+		_spec.SetField(devicerequest.FieldCodeVerifier, field.TypeString, value)
 	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
@@ -377,6 +394,20 @@ func (_u *DeviceRequestUpdateOne) SetNillableCodeChallengeMethod(v *string) *Dev
 	return _u
 }
 
+// SetCodeVerifier sets the "code_verifier" field.
+func (_u *DeviceRequestUpdateOne) SetCodeVerifier(v string) *DeviceRequestUpdateOne {
+	_u.mutation.SetCodeVerifier(v)
+	return _u
+}
+
+// SetNillableCodeVerifier sets the "code_verifier" field if the given value is not nil.
+func (_u *DeviceRequestUpdateOne) SetNillableCodeVerifier(v *string) *DeviceRequestUpdateOne {
+	if v != nil {
+		_u.SetCodeVerifier(*v)
+	}
+	return _u
+}
+
 // Mutation returns the DeviceRequestMutation object of the builder.
 func (_u *DeviceRequestUpdateOne) Mutation() *DeviceRequestMutation {
 	return _u.mutation
@@ -502,6 +533,9 @@ func (_u *DeviceRequestUpdateOne) sqlSave(ctx context.Context) (_node *DeviceReq
 	}
 	if value, ok := _u.mutation.CodeChallengeMethod(); ok {
 		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CodeVerifier(); ok {
+		_spec.SetField(devicerequest.FieldCodeVerifier, field.TypeString, value)
 	}
 	_node = &DeviceRequest{config: _u.config}
 	_spec.Assign = _node.assignValues

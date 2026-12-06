@@ -7,10 +7,10 @@ import (
 	"github.com/dexidp/dex/storage"
 )
 
-// verifyPKCE checks a code_verifier against a stored PKCE challenge (RFC 7636).
+// VerifyPKCE checks a code_verifier against a stored PKCE challenge (RFC 7636).
 // It is the single PKCE check, shared by the authorization_code and device_code
 // grants, which redeem a code challenge stored at /auth.
-func verifyPKCE(codeVerifier string, pkce storage.PKCE) *oauth2.Error {
+func VerifyPKCE(codeVerifier string, pkce storage.PKCE) *oauth2.Error {
 	switch {
 	case codeVerifier != "" && pkce.CodeChallenge != "":
 		calculated, err := oauth2.CalculateCodeChallenge(codeVerifier, pkce.CodeChallengeMethod)

@@ -182,6 +182,7 @@ func toStorageDeviceRequest(r *db.DeviceRequest) storage.DeviceRequest {
 			CodeChallenge:       r.CodeChallenge,
 			CodeChallengeMethod: r.CodeChallengeMethod,
 		},
+		CodeVerifier: r.CodeVerifier,
 	}
 }
 

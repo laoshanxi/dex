@@ -859,6 +859,7 @@ type DeviceRequest struct {
 
 	CodeChallenge       string `json:"code_challenge,omitempty"`
 	CodeChallengeMethod string `json:"code_challenge_method,omitempty"`
+	CodeVerifier        string `json:"code_verifier,omitempty"`
 }
 
 // DeviceRequestList is a list of DeviceRequests.
@@ -886,6 +887,7 @@ func (cli *client) fromStorageDeviceRequest(a storage.DeviceRequest) DeviceReque
 
 		CodeChallenge:       a.PKCE.CodeChallenge,
 		CodeChallengeMethod: a.PKCE.CodeChallengeMethod,
+		CodeVerifier:        a.CodeVerifier,
 	}
 	return req
 }
@@ -902,6 +904,7 @@ func toStorageDeviceRequest(req DeviceRequest) storage.DeviceRequest {
 			CodeChallenge:       req.CodeChallenge,
 			CodeChallengeMethod: req.CodeChallengeMethod,
 		},
+		CodeVerifier: req.CodeVerifier,
 	}
 }
 

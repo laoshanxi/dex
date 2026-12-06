@@ -85,7 +85,7 @@ func (g *deviceCode) Authorize(ctx context.Context, req *Request, client storage
 		return nil, &oauth2.Error{Type: oauth2.DeviceTokenPending, Status: http.StatusBadRequest}
 
 	case oauth2.DeviceTokenComplete:
-		if oerr := verifyPKCE(req.CodeVerifier, deviceToken.PKCE); oerr != nil {
+		if oerr := VerifyPKCE(req.CodeVerifier, deviceToken.PKCE); oerr != nil {
 			return nil, oerr
 		}
 		// The token was minted by the browser callback and stored as a serialized

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dexidp/dex/server/device"
+	"github.com/dexidp/dex/server/oauth2"
 	"github.com/dexidp/dex/storage"
 )
 
@@ -121,6 +122,94 @@ func TestHandleDeviceCode(t *testing.T) {
 				if err := json.Unmarshal(body, &resp); err != nil {
 					t.Errorf("Unexpected Device Code Response Format %v", string(body))
 				}
+			}
+		})
+	}
+}
+
+// A challenge-less client gets a server-minted S256 pair on the device request
+// (its verifier never reaches the browser), while the device token keeps the
+// client pair so the token poll only demands verifiers from PKCE clients.
+func TestDeviceCodeServerPKCE(t *testing.T) {
+	clientChallenge := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	tests := []struct {
+		name                string
+		codeChallenge       string
+		codeChallengeMethod string
+		wantChallenge       string
+		wantMethod          string
+		wantVerifier        bool
+	}{
+		{name: "no client challenge mints a server pair", wantMethod: "S256", wantVerifier: true},
+		{
+			name:                "client challenge is kept for the poll",
+			codeChallenge:       clientChallenge,
+			codeChallengeMethod: "S256",
+			wantChallenge:       clientChallenge,
+			wantMethod:          "S256",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			httpServer, s := newTestServer(t, nil)
+			defer httpServer.Close()
+
+			if err := s.storage.CreateClient(t.Context(), storage.Client{ID: "test", Public: true}); err != nil {
+				t.Fatal(err)
+			}
+
+			data := url.Values{"client_id": {"test"}}
+			if tc.codeChallenge != "" {
+				data.Set("code_challenge", tc.codeChallenge)
+				data.Set("code_challenge_method", tc.codeChallengeMethod)
+			}
+			req := httptest.NewRequest(http.MethodPost, s.issuerURL.AbsPath("/device/code"), strings.NewReader(data.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			rr := httptest.NewRecorder()
+			s.ServeHTTP(rr, req)
+			if rr.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body)
+			}
+
+			var resp device.DeviceCodeResponse
+			if err := json.Unmarshal(rr.Body.Bytes(), &resp); err != nil {
+				t.Fatal(err)
+			}
+
+			deviceReq, err := s.storage.GetDeviceRequest(t.Context(), resp.UserCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.wantVerifier {
+				if deviceReq.PKCE.CodeChallenge == "" || deviceReq.PKCE.CodeChallengeMethod != tc.wantMethod {
+					t.Errorf("device request PKCE = %+v, want a server-minted %q challenge", deviceReq.PKCE, tc.wantMethod)
+				}
+			} else if deviceReq.PKCE.CodeChallenge != tc.wantChallenge || deviceReq.PKCE.CodeChallengeMethod != tc.wantMethod {
+				t.Errorf("device request PKCE = %+v, want challenge %q method %q", deviceReq.PKCE, tc.wantChallenge, tc.wantMethod)
+			}
+			deviceToken, err := s.storage.GetDeviceToken(t.Context(), resp.DeviceCode)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if deviceToken.PKCE.CodeChallenge != tc.codeChallenge {
+				t.Errorf("device token PKCE = %+v, want the client challenge %q", deviceToken.PKCE, tc.codeChallenge)
+			}
+			if !tc.wantVerifier {
+				if deviceReq.CodeVerifier != "" {
+					t.Errorf("unexpected server verifier %q for a PKCE client", deviceReq.CodeVerifier)
+				}
+				return
+			}
+			// RFC 7636: a verifier is 43 chars of the unreserved URL-safe alphabet.
+			if len(deviceReq.CodeVerifier) != 43 {
+				t.Errorf("server verifier %q is not 43 chars", deviceReq.CodeVerifier)
+			}
+			challenge, err := oauth2.CalculateCodeChallenge(deviceReq.CodeVerifier, oauth2.PKCEMethodS256)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if challenge != deviceReq.PKCE.CodeChallenge {
+				t.Errorf("challenge %q is not S256(%q)", deviceReq.PKCE.CodeChallenge, deviceReq.CodeVerifier)
 			}
 		})
 	}

@@ -1268,6 +1268,11 @@ func testDeviceRequestCRUD(t *testing.T, s storage.Storage) {
 		ClientSecret: "secret1",
 		Scopes:       []string{"openid", "email"},
 		Expiry:       neverExpire.Round(time.Second),
+		PKCE: storage.PKCE{
+			CodeChallenge:       "code_challenge_test",
+			CodeChallengeMethod: "S256",
+		},
+		CodeVerifier: "code_verifier_test",
 	}
 
 	if err := s.CreateDeviceRequest(ctx, d1); err != nil {

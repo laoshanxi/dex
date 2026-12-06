@@ -57,7 +57,7 @@ func (g *authorizationCode) Authorize(ctx context.Context, req *Request, client 
 		return nil, &oauth2.Error{Type: oauth2.InvalidGrant, Description: "Invalid or expired code parameter.", Status: http.StatusBadRequest}
 	}
 
-	if oerr := verifyPKCE(req.CodeVerifier, authCode.PKCE); oerr != nil {
+	if oerr := VerifyPKCE(req.CodeVerifier, authCode.PKCE); oerr != nil {
 		return nil, oerr
 	}
 

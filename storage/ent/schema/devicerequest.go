@@ -15,7 +15,8 @@ create table device_request
     scopes                blob      not null,
     expiry                timestamp not null,
     code_challenge        text default '' not null,
-    code_challenge_method text default '' not null
+    code_challenge_method text default '' not null,
+    code_verifier         text default '' not null
 );
 */
 
@@ -47,6 +48,9 @@ func (DeviceRequest) Fields() []ent.Field {
 			SchemaType(textSchema).
 			Default(""),
 		field.Text("code_challenge_method").
+			SchemaType(textSchema).
+			Default(""),
+		field.Text("code_verifier").
 			SchemaType(textSchema).
 			Default(""),
 	}

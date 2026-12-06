@@ -4780,6 +4780,7 @@ type DeviceRequestMutation struct {
 	expiry                *time.Time
 	code_challenge        *string
 	code_challenge_method *string
+	code_verifier         *string
 	clearedFields         map[string]struct{}
 	done                  bool
 	oldValue              func(context.Context) (*DeviceRequest, error)
@@ -5201,6 +5202,42 @@ func (m *DeviceRequestMutation) ResetCodeChallengeMethod() {
 	m.code_challenge_method = nil
 }
 
+// SetCodeVerifier sets the "code_verifier" field.
+func (m *DeviceRequestMutation) SetCodeVerifier(s string) {
+	m.code_verifier = &s
+}
+
+// CodeVerifier returns the value of the "code_verifier" field in the mutation.
+func (m *DeviceRequestMutation) CodeVerifier() (r string, exists bool) {
+	v := m.code_verifier
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCodeVerifier returns the old "code_verifier" field's value of the DeviceRequest entity.
+// If the DeviceRequest object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *DeviceRequestMutation) OldCodeVerifier(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCodeVerifier is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCodeVerifier requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCodeVerifier: %w", err)
+	}
+	return oldValue.CodeVerifier, nil
+}
+
+// ResetCodeVerifier resets all changes to the "code_verifier" field.
+func (m *DeviceRequestMutation) ResetCodeVerifier() {
+	m.code_verifier = nil
+}
+
 // Where appends a list predicates to the DeviceRequestMutation builder.
 func (m *DeviceRequestMutation) Where(ps ...predicate.DeviceRequest) {
 	m.predicates = append(m.predicates, ps...)
@@ -5235,7 +5272,7 @@ func (m *DeviceRequestMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *DeviceRequestMutation) Fields() []string {
-	fields := make([]string, 0, 8)
+	fields := make([]string, 0, 9)
 	if m.user_code != nil {
 		fields = append(fields, devicerequest.FieldUserCode)
 	}
@@ -5259,6 +5296,9 @@ func (m *DeviceRequestMutation) Fields() []string {
 	}
 	if m.code_challenge_method != nil {
 		fields = append(fields, devicerequest.FieldCodeChallengeMethod)
+	}
+	if m.code_verifier != nil {
+		fields = append(fields, devicerequest.FieldCodeVerifier)
 	}
 	return fields
 }
@@ -5284,6 +5324,8 @@ func (m *DeviceRequestMutation) Field(name string) (ent.Value, bool) {
 		return m.CodeChallenge()
 	case devicerequest.FieldCodeChallengeMethod:
 		return m.CodeChallengeMethod()
+	case devicerequest.FieldCodeVerifier:
+		return m.CodeVerifier()
 	}
 	return nil, false
 }
@@ -5309,6 +5351,8 @@ func (m *DeviceRequestMutation) OldField(ctx context.Context, name string) (ent.
 		return m.OldCodeChallenge(ctx)
 	case devicerequest.FieldCodeChallengeMethod:
 		return m.OldCodeChallengeMethod(ctx)
+	case devicerequest.FieldCodeVerifier:
+		return m.OldCodeVerifier(ctx)
 	}
 	return nil, fmt.Errorf("unknown DeviceRequest field %s", name)
 }
@@ -5373,6 +5417,13 @@ func (m *DeviceRequestMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetCodeChallengeMethod(v)
+		return nil
+	case devicerequest.FieldCodeVerifier:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCodeVerifier(v)
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceRequest field %s", name)
@@ -5455,6 +5506,9 @@ func (m *DeviceRequestMutation) ResetField(name string) error {
 		return nil
 	case devicerequest.FieldCodeChallengeMethod:
 		m.ResetCodeChallengeMethod()
+		return nil
+	case devicerequest.FieldCodeVerifier:
+		m.ResetCodeVerifier()
 		return nil
 	}
 	return fmt.Errorf("unknown DeviceRequest field %s", name)

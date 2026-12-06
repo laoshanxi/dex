@@ -168,6 +168,10 @@ func init() {
 	devicerequestDescCodeChallengeMethod := devicerequestFields[7].Descriptor()
 	// devicerequest.DefaultCodeChallengeMethod holds the default value on creation for the code_challenge_method field.
 	devicerequest.DefaultCodeChallengeMethod = devicerequestDescCodeChallengeMethod.Default.(string)
+	// devicerequestDescCodeVerifier is the schema descriptor for code_verifier field.
+	devicerequestDescCodeVerifier := devicerequestFields[8].Descriptor()
+	// devicerequest.DefaultCodeVerifier holds the default value on creation for the code_verifier field.
+	devicerequest.DefaultCodeVerifier = devicerequestDescCodeVerifier.Default.(string)
 	devicetokenFields := schema.DeviceToken{}.Fields()
 	_ = devicetokenFields
 	// devicetokenDescDeviceCode is the schema descriptor for device_code field.

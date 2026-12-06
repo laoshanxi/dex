@@ -699,6 +699,9 @@ type DeviceRequest struct {
 	// PKCE challenge presented by the device at the authorization request, so it
 	// can be carried through the browser approval and verified at the token poll.
 	PKCE PKCE
+	// PKCE code_verifier minted by the server for device clients that sent no
+	// challenge; it redeems the auth code at the device callback, never reaching the browser.
+	CodeVerifier string
 }
 
 // DeviceToken is a structure which represents the actual token of an authorized device and its rotation parameters

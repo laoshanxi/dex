@@ -394,6 +394,7 @@ type DeviceRequest struct {
 	Expiry              time.Time `json:"expiry"`
 	CodeChallenge       string    `json:"code_challenge,omitempty"`
 	CodeChallengeMethod string    `json:"code_challenge_method,omitempty"`
+	CodeVerifier        string    `json:"code_verifier,omitempty"`
 }
 
 func fromStorageDeviceRequest(d storage.DeviceRequest) DeviceRequest {
@@ -406,6 +407,7 @@ func fromStorageDeviceRequest(d storage.DeviceRequest) DeviceRequest {
 		Expiry:              d.Expiry,
 		CodeChallenge:       d.PKCE.CodeChallenge,
 		CodeChallengeMethod: d.PKCE.CodeChallengeMethod,
+		CodeVerifier:        d.CodeVerifier,
 	}
 }
 
@@ -421,6 +423,7 @@ func toStorageDeviceRequest(d DeviceRequest) storage.DeviceRequest {
 			CodeChallenge:       d.CodeChallenge,
 			CodeChallengeMethod: d.CodeChallengeMethod,
 		},
+		CodeVerifier: d.CodeVerifier,
 	}
 }
 

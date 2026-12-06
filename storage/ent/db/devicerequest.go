@@ -34,7 +34,9 @@ type DeviceRequest struct {
 	CodeChallenge string `json:"code_challenge,omitempty"`
 	// CodeChallengeMethod holds the value of the "code_challenge_method" field.
 	CodeChallengeMethod string `json:"code_challenge_method,omitempty"`
-	selectValues        sql.SelectValues
+	// CodeVerifier holds the value of the "code_verifier" field.
+	CodeVerifier string `json:"code_verifier,omitempty"`
+	selectValues sql.SelectValues
 }
 
 // scanValues returns the types for scanning values from sql.Rows.
@@ -46,7 +48,7 @@ func (*DeviceRequest) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case devicerequest.FieldID:
 			values[i] = new(sql.NullInt64)
-		case devicerequest.FieldUserCode, devicerequest.FieldDeviceCode, devicerequest.FieldClientID, devicerequest.FieldClientSecret, devicerequest.FieldCodeChallenge, devicerequest.FieldCodeChallengeMethod:
+		case devicerequest.FieldUserCode, devicerequest.FieldDeviceCode, devicerequest.FieldClientID, devicerequest.FieldClientSecret, devicerequest.FieldCodeChallenge, devicerequest.FieldCodeChallengeMethod, devicerequest.FieldCodeVerifier:
 			values[i] = new(sql.NullString)
 		case devicerequest.FieldExpiry:
 			values[i] = new(sql.NullTime)
@@ -121,6 +123,12 @@ func (_m *DeviceRequest) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.CodeChallengeMethod = value.String
 			}
+		case devicerequest.FieldCodeVerifier:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field code_verifier", values[i])
+			} else if value.Valid {
+				_m.CodeVerifier = value.String
+			}
 		default:
 			_m.selectValues.Set(columns[i], values[i])
 		}
@@ -180,6 +188,9 @@ func (_m *DeviceRequest) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("code_challenge_method=")
 	builder.WriteString(_m.CodeChallengeMethod)
+	builder.WriteString(", ")
+	builder.WriteString("code_verifier=")
+	builder.WriteString(_m.CodeVerifier)
 	builder.WriteByte(')')
 	return builder.String()
 }

@@ -58,6 +58,18 @@ func TestDeviceCallback(t *testing.T) {
 		PollIntervalSeconds: 0,
 	}
 
+	// RFC 7636 Appendix B pair, standing in for the server-minted pair stored on
+	// the device request; client-sent challenges have no server-side verifier.
+	serverVerifier := "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+	serverChallenge, err := oauth2.CalculateCodeChallenge(serverVerifier, oauth2.PKCEMethodS256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foreignChallenge, err := oauth2.CalculateCodeChallenge("another-verifier-another-verifier-another-verifier", oauth2.PKCEMethodS256)
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	tests := []struct {
 		testName               string
 		expectedResponseCode   int
@@ -252,6 +264,65 @@ func TestDeviceCallback(t *testing.T) {
 			testAuthCode:         baseAuthCode,
 			testDeviceRequest:    baseDeviceRequest,
 			testDeviceToken:      baseDeviceToken,
+			expectedResponseCode: http.StatusOK,
+		},
+		{
+			// The auth code was minted under the server-minted challenge; the
+			// verifier stored on the device request must redeem it.
+			testName: "Server-minted verifier redeems the code",
+			values:   baseFormValues,
+			testAuthCode: func() storage.AuthCode {
+				code := baseAuthCode
+				code.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				return code
+			}(),
+			testDeviceRequest: func() storage.DeviceRequest {
+				req := baseDeviceRequest
+				req.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				req.CodeVerifier = serverVerifier
+				return req
+			}(),
+			testDeviceToken:      baseDeviceToken,
+			expectedResponseCode: http.StatusOK,
+		},
+		{
+			// A verifier only redeems the challenge it was minted for.
+			testName: "Server verifier does not redeem a foreign challenge",
+			values:   baseFormValues,
+			testAuthCode: func() storage.AuthCode {
+				code := baseAuthCode
+				code.PKCE = storage.PKCE{CodeChallenge: foreignChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				return code
+			}(),
+			testDeviceRequest: func() storage.DeviceRequest {
+				req := baseDeviceRequest
+				req.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				req.CodeVerifier = serverVerifier
+				return req
+			}(),
+			testDeviceToken:      baseDeviceToken,
+			expectedResponseCode: http.StatusBadRequest,
+		},
+		{
+			// A client-sent challenge carries no server verifier: its proof is
+			// demanded at the device_code poll, not at the callback.
+			testName: "Client-sent challenge defers proof to the poll",
+			values:   baseFormValues,
+			testAuthCode: func() storage.AuthCode {
+				code := baseAuthCode
+				code.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				return code
+			}(),
+			testDeviceRequest: func() storage.DeviceRequest {
+				req := baseDeviceRequest
+				req.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				return req
+			}(),
+			testDeviceToken: func() storage.DeviceToken {
+				token := baseDeviceToken
+				token.PKCE = storage.PKCE{CodeChallenge: serverChallenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+				return token
+			}(),
 			expectedResponseCode: http.StatusOK,
 		},
 		{

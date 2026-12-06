@@ -84,6 +84,20 @@ func (_c *DeviceRequestCreate) SetNillableCodeChallengeMethod(v *string) *Device
 	return _c
 }
 
+// SetCodeVerifier sets the "code_verifier" field.
+func (_c *DeviceRequestCreate) SetCodeVerifier(v string) *DeviceRequestCreate {
+	_c.mutation.SetCodeVerifier(v)
+	return _c
+}
+
+// SetNillableCodeVerifier sets the "code_verifier" field if the given value is not nil.
+func (_c *DeviceRequestCreate) SetNillableCodeVerifier(v *string) *DeviceRequestCreate {
+	if v != nil {
+		_c.SetCodeVerifier(*v)
+	}
+	return _c
+}
+
 // Mutation returns the DeviceRequestMutation object of the builder.
 func (_c *DeviceRequestCreate) Mutation() *DeviceRequestMutation {
 	return _c.mutation
@@ -127,6 +141,10 @@ func (_c *DeviceRequestCreate) defaults() {
 		v := devicerequest.DefaultCodeChallengeMethod
 		_c.mutation.SetCodeChallengeMethod(v)
 	}
+	if _, ok := _c.mutation.CodeVerifier(); !ok {
+		v := devicerequest.DefaultCodeVerifier
+		_c.mutation.SetCodeVerifier(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -166,6 +184,9 @@ func (_c *DeviceRequestCreate) check() error {
 	}
 	if _, ok := _c.mutation.CodeChallengeMethod(); !ok {
 		return &ValidationError{Name: "code_challenge_method", err: errors.New(`db: missing required field "DeviceRequest.code_challenge_method"`)}
+	}
+	if _, ok := _c.mutation.CodeVerifier(); !ok {
+		return &ValidationError{Name: "code_verifier", err: errors.New(`db: missing required field "DeviceRequest.code_verifier"`)}
 	}
 	return nil
 }
@@ -224,6 +245,10 @@ func (_c *DeviceRequestCreate) createSpec() (*DeviceRequest, *sqlgraph.CreateSpe
 	if value, ok := _c.mutation.CodeChallengeMethod(); ok {
 		_spec.SetField(devicerequest.FieldCodeChallengeMethod, field.TypeString, value)
 		_node.CodeChallengeMethod = value
+	}
+	if value, ok := _c.mutation.CodeVerifier(); ok {
+		_spec.SetField(devicerequest.FieldCodeVerifier, field.TypeString, value)
+		_node.CodeVerifier = value
 	}
 	return _node, _spec
 }

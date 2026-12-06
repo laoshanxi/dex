@@ -522,4 +522,11 @@ var migrations = []migration{
 				add column code_challenge_method text not null default '';`,
 		},
 	},
+	{
+		stmts: []string{
+			`
+			alter table device_request
+				add column code_verifier text not null default '';`,
+		},
+	},
 }

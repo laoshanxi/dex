@@ -2,6 +2,8 @@ package device
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,6 +169,15 @@ func (h *Handler) parseDeviceCodeRequest(r *http.Request) (deviceCodeRequest, *d
 	}, nil
 }
 
+// newPKCEVerifier returns an RFC 7636 code_verifier: 43 chars of base64url.
+func newPKCEVerifier() string {
+	buff := make([]byte, 32)
+	if _, err := rand.Read(buff); err != nil {
+		panic(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(buff)
+}
+
 // createDeviceAuthorization mints and stores the device and user codes and builds
 // the authorization response the device polls against.
 func (h *Handler) createDeviceAuthorization(ctx context.Context, req deviceCodeRequest) (*DeviceCodeResponse, *deviceFlowError) {
@@ -176,6 +187,19 @@ func (h *Handler) createDeviceAuthorization(ctx context.Context, req deviceCodeR
 	userCode := storage.NewUserCode()
 	expireTime := h.Now().Add(h.RequestsValidFor)
 
+	// Challenge-less clients get a server-minted S256 pair whose verifier never
+	// reaches the browser; the device token keeps the client pair for the poll.
+	devicePKCE, codeVerifier := req.pkce, ""
+	if devicePKCE.CodeChallenge == "" {
+		codeVerifier = newPKCEVerifier()
+		challenge, err := oauth2.CalculateCodeChallenge(codeVerifier, oauth2.PKCEMethodS256)
+		if err != nil {
+			h.Logger.ErrorContext(ctx, "failed to derive device PKCE challenge", "err", err)
+			return nil, &deviceFlowError{status: http.StatusInternalServerError, code: oauth2.InvalidRequest}
+		}
+		devicePKCE = storage.PKCE{CodeChallenge: challenge, CodeChallengeMethod: oauth2.PKCEMethodS256}
+	}
+
 	if err := h.Storage.CreateDeviceRequest(ctx, storage.DeviceRequest{
 		UserCode:     userCode,
 		DeviceCode:   deviceCode,
@@ -183,7 +207,8 @@ func (h *Handler) createDeviceAuthorization(ctx context.Context, req deviceCodeR
 		ClientSecret: req.clientSecret,
 		Scopes:       req.scopes,
 		Expiry:       expireTime,
-		PKCE:         req.pkce,
+		PKCE:         devicePKCE,
+		CodeVerifier: codeVerifier,
 	}); err != nil {
 		h.Logger.ErrorContext(ctx, "failed to store device request", "err", err)
 		return nil, &deviceFlowError{status: http.StatusInternalServerError, code: oauth2.InvalidRequest}
@@ -304,10 +329,8 @@ func (h *Handler) verifyUserCode(w http.ResponseWriter, r *http.Request) {
 	q.Set("response_type", "code")
 	q.Set("redirect_uri", h.IssuerURL.AbsPath(oauth2.DeviceCallbackURI))
 	q.Set("scope", strings.Join(deviceRequest.Scopes, " "))
-	// Carry the device's PKCE challenge through /auth: the approval request must
-	// satisfy the pkce.enforce check, and the challenge gets bound to the issued
-	// auth code. The code_verifier is verified later at the device_code grant,
-	// against the challenge stored on the device token.
+	// The challenge (client-supplied or server-minted) satisfies pkce.enforce, binds
+	// the auth code, and is proven later at the device_code grant or the callback.
 	if deviceRequest.PKCE.CodeChallenge != "" {
 		q.Set("code_challenge", deviceRequest.PKCE.CodeChallenge)
 		q.Set("code_challenge_method", deviceRequest.PKCE.CodeChallengeMethod)
@@ -393,6 +416,15 @@ func (h *Handler) completeDeviceAuthorization(w http.ResponseWriter, r *http.Req
 		h.Logger.ErrorContext(ctx, "device callback: auth code does not match the device request",
 			"auth_code_client_id", authCode.ClientID, "device_client_id", deviceReq.ClientID)
 		return "", &deviceFlowError{status: http.StatusBadRequest, message: "Invalid or expired auth code."}
+	}
+
+	// Mirror the authorization_code grant: a server-minted verifier redeems the code
+	// it fronted at /auth; client-sent challenges are proven at the poll instead.
+	if deviceReq.CodeVerifier != "" {
+		if oerr := grants.VerifyPKCE(deviceReq.CodeVerifier, authCode.PKCE); oerr != nil {
+			h.Logger.ErrorContext(ctx, "device callback: PKCE verification failed", "err", oerr.Description)
+			return "", &deviceFlowError{status: http.StatusBadRequest, message: "Invalid or expired auth code."}
+		}
 	}
 
 	client, oerr := grants.AuthenticateClient(ctx, h.Storage, h.Logger, deviceReq.ClientID, deviceReq.ClientSecret)

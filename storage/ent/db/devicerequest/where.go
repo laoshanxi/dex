@@ -89,6 +89,11 @@ func CodeChallengeMethod(v string) predicate.DeviceRequest {
 	return predicate.DeviceRequest(sql.FieldEQ(FieldCodeChallengeMethod, v))
 }
 
+// CodeVerifier applies equality check predicate on the "code_verifier" field. It's identical to CodeVerifierEQ.
+func CodeVerifier(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldEQ(FieldCodeVerifier, v))
+}
+
 // UserCodeEQ applies the EQ predicate on the "user_code" field.
 func UserCodeEQ(v string) predicate.DeviceRequest {
 	return predicate.DeviceRequest(sql.FieldEQ(FieldUserCode, v))
@@ -527,6 +532,71 @@ func CodeChallengeMethodEqualFold(v string) predicate.DeviceRequest {
 // CodeChallengeMethodContainsFold applies the ContainsFold predicate on the "code_challenge_method" field.
 func CodeChallengeMethodContainsFold(v string) predicate.DeviceRequest {
 	return predicate.DeviceRequest(sql.FieldContainsFold(FieldCodeChallengeMethod, v))
+}
+
+// CodeVerifierEQ applies the EQ predicate on the "code_verifier" field.
+func CodeVerifierEQ(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldEQ(FieldCodeVerifier, v))
+}
+
+// CodeVerifierNEQ applies the NEQ predicate on the "code_verifier" field.
+func CodeVerifierNEQ(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldNEQ(FieldCodeVerifier, v))
+}
+
+// CodeVerifierIn applies the In predicate on the "code_verifier" field.
+func CodeVerifierIn(vs ...string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldIn(FieldCodeVerifier, vs...))
+}
+
+// CodeVerifierNotIn applies the NotIn predicate on the "code_verifier" field.
+func CodeVerifierNotIn(vs ...string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldNotIn(FieldCodeVerifier, vs...))
+}
+
+// CodeVerifierGT applies the GT predicate on the "code_verifier" field.
+func CodeVerifierGT(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldGT(FieldCodeVerifier, v))
+}
+
+// CodeVerifierGTE applies the GTE predicate on the "code_verifier" field.
+func CodeVerifierGTE(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldGTE(FieldCodeVerifier, v))
+}
+
+// CodeVerifierLT applies the LT predicate on the "code_verifier" field.
+func CodeVerifierLT(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldLT(FieldCodeVerifier, v))
+}
+
+// CodeVerifierLTE applies the LTE predicate on the "code_verifier" field.
+func CodeVerifierLTE(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldLTE(FieldCodeVerifier, v))
+}
+
+// CodeVerifierContains applies the Contains predicate on the "code_verifier" field.
+func CodeVerifierContains(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldContains(FieldCodeVerifier, v))
+}
+
+// CodeVerifierHasPrefix applies the HasPrefix predicate on the "code_verifier" field.
+func CodeVerifierHasPrefix(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldHasPrefix(FieldCodeVerifier, v))
+}
+
+// CodeVerifierHasSuffix applies the HasSuffix predicate on the "code_verifier" field.
+func CodeVerifierHasSuffix(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldHasSuffix(FieldCodeVerifier, v))
+}
+
+// CodeVerifierEqualFold applies the EqualFold predicate on the "code_verifier" field.
+func CodeVerifierEqualFold(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldEqualFold(FieldCodeVerifier, v))
+}
+
+// CodeVerifierContainsFold applies the ContainsFold predicate on the "code_verifier" field.
+func CodeVerifierContainsFold(v string) predicate.DeviceRequest {
+	return predicate.DeviceRequest(sql.FieldContainsFold(FieldCodeVerifier, v))
 }
 
 // And groups predicates with the AND operator between them.

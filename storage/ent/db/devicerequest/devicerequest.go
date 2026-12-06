@@ -27,6 +27,8 @@ const (
 	FieldCodeChallenge = "code_challenge"
 	// FieldCodeChallengeMethod holds the string denoting the code_challenge_method field in the database.
 	FieldCodeChallengeMethod = "code_challenge_method"
+	// FieldCodeVerifier holds the string denoting the code_verifier field in the database.
+	FieldCodeVerifier = "code_verifier"
 	// Table holds the table name of the devicerequest in the database.
 	Table = "device_requests"
 )
@@ -42,6 +44,7 @@ var Columns = []string{
 	FieldExpiry,
 	FieldCodeChallenge,
 	FieldCodeChallengeMethod,
+	FieldCodeVerifier,
 }
 
 // ValidColumn reports if the column name is valid (part of the table columns).
@@ -65,6 +68,8 @@ var (
 	DefaultCodeChallenge string
 	// DefaultCodeChallengeMethod holds the default value on creation for the "code_challenge_method" field.
 	DefaultCodeChallengeMethod string
+	// DefaultCodeVerifier holds the default value on creation for the "code_verifier" field.
+	DefaultCodeVerifier string
 )
 
 // OrderOption defines the ordering options for the DeviceRequest queries.
@@ -108,4 +113,9 @@ func ByCodeChallenge(opts ...sql.OrderTermOption) OrderOption {
 // ByCodeChallengeMethod orders the results by the code_challenge_method field.
 func ByCodeChallengeMethod(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCodeChallengeMethod, opts...).ToFunc()
+}
+
+// ByCodeVerifier orders the results by the code_verifier field.
+func ByCodeVerifier(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCodeVerifier, opts...).ToFunc()
 }

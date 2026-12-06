@@ -1325,12 +1325,12 @@ func (c *conn) delete(table, field, id string) error {
 func (c *conn) CreateDeviceRequest(ctx context.Context, d storage.DeviceRequest) error {
 	_, err := c.Exec(`
 		insert into device_request (
-			user_code, device_code, client_id, client_secret, scopes, expiry, code_challenge, code_challenge_method
+			user_code, device_code, client_id, client_secret, scopes, expiry, code_challenge, code_challenge_method, code_verifier
 		)
 		values (
-			$1, $2, $3, $4, $5, $6, $7, $8
+			$1, $2, $3, $4, $5, $6, $7, $8, $9
 		);`,
-		d.UserCode, d.DeviceCode, d.ClientID, d.ClientSecret, encoder(d.Scopes), d.Expiry, d.PKCE.CodeChallenge, d.PKCE.CodeChallengeMethod,
+		d.UserCode, d.DeviceCode, d.ClientID, d.ClientSecret, encoder(d.Scopes), d.Expiry, d.PKCE.CodeChallenge, d.PKCE.CodeChallengeMethod, d.CodeVerifier,
 	)
 	if err != nil {
 		if c.alreadyExistsCheck(err) {
@@ -1367,10 +1367,10 @@ func (c *conn) GetDeviceRequest(ctx context.Context, userCode string) (storage.D
 func getDeviceRequest(ctx context.Context, q querier, userCode string) (d storage.DeviceRequest, err error) {
 	err = q.QueryRow(`
 		select
-            device_code, client_id, client_secret, scopes, expiry, code_challenge, code_challenge_method
+            device_code, client_id, client_secret, scopes, expiry, code_challenge, code_challenge_method, code_verifier
 		from device_request where user_code = $1;
 	`, userCode).Scan(
-		&d.DeviceCode, &d.ClientID, &d.ClientSecret, decoder(&d.Scopes), &d.Expiry, &d.PKCE.CodeChallenge, &d.PKCE.CodeChallengeMethod,
+		&d.DeviceCode, &d.ClientID, &d.ClientSecret, decoder(&d.Scopes), &d.Expiry, &d.PKCE.CodeChallenge, &d.PKCE.CodeChallengeMethod, &d.CodeVerifier,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
