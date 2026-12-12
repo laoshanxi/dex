@@ -11,22 +11,60 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
 )
 
-// dexuserFixture is an issuer (a JWKS endpoint), a signing key, and a Server
-// wired for dexuser authentication against it.
+// fakeEngine is the App Mesh engine behind the bearer permission check. Its
+// handler is swapped between requests, under a lock because the test server
+// serves it on another goroutine.
+type fakeEngine struct {
+	mu      sync.Mutex
+	handler http.HandlerFunc
+}
+
+func (e *fakeEngine) set(handler http.HandlerFunc) {
+	e.mu.Lock()
+	e.handler = handler
+	e.mu.Unlock()
+}
+
+func (e *fakeEngine) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	e.mu.Lock()
+	handler := e.handler
+	e.mu.Unlock()
+	handler(w, r)
+}
+
+// enginePermissions answers the permission check with the given permissions.
+func enginePermissions(permissions ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(permissions)
+	}
+}
+
+// engineStatus answers every permission check with a bare status code.
+func engineStatus(code int) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(code)
+	}
+}
+
+// dexuserFixture is an issuer (a JWKS endpoint), a signing key, a fake App
+// Mesh engine, and a Server wired for dexuser authentication against them.
 type dexuserFixture struct {
-	t     *testing.T
-	srv   *Server
-	gate  http.Handler
-	key   *rsa.PrivateKey
-	kid   string
-	iss   string
-	token func(claims map[string]any) string
+	t      *testing.T
+	srv    *Server
+	gate   http.Handler
+	key    *rsa.PrivateKey
+	kid    string
+	iss    string
+	engine *fakeEngine
+	token  func(claims map[string]any) string
 }
 
 func newDexuserFixture(t *testing.T, audience string) *dexuserFixture {
@@ -49,6 +87,14 @@ func newDexuserFixture(t *testing.T, audience string) *dexuserFixture {
 	t.Setenv(envDexuserIssuer, jwks.URL)
 	t.Setenv(envDexuserAudience, audience)
 
+	// The fake engine grants principal-set by default, which is what an
+	// administrator carries. Tests that care swap the handler.
+	engine := &fakeEngine{}
+	engine.set(enginePermissions(permissionPrincipalSet))
+	engineSrv := httptest.NewServer(engine)
+	t.Cleanup(engineSrv.Close)
+	t.Setenv(envDexuserEngineURL, engineSrv.URL)
+
 	srv := &Server{dexuser: newDexuserAuth(&http.Client{Timeout: 5 * time.Second})}
 	if srv.dexuser == nil {
 		t.Fatal("dexuser auth not configured")
@@ -60,9 +106,10 @@ func newDexuserFixture(t *testing.T, audience string) *dexuserFixture {
 			w.WriteHeader(http.StatusOK)
 			w.Write([]byte("admin"))
 		})),
-		key: key,
-		kid: kid,
-		iss: jwks.URL,
+		key:    key,
+		kid:    kid,
+		iss:    jwks.URL,
+		engine: engine,
 	}
 	f.token = func(claims map[string]any) string {
 		return f.sign(key, kid, claims)
@@ -168,6 +215,160 @@ func TestDexuserSessionExchange(t *testing.T) {
 	rr = f.get("/admin", map[string]string{"Authorization": "Bearer " + f.validToken(nil)})
 	if rr.Code != http.StatusOK {
 		t.Fatalf("bearer through gate: got %d, want 200", rr.Code)
+	}
+}
+
+// TestDexuserRequiresPrincipalSet: a valid bearer token is not enough. The
+// engine must report principal-set, both to mint a session and to pass the
+// admin gate directly. A cookie minted while the permission was present keeps
+// working without a per-request engine call, as specified.
+func TestDexuserRequiresPrincipalSet(t *testing.T) {
+	f := newDexuserFixture(t, "")
+
+	// The engine sees the same bearer the caller presented.
+	bearer := f.validToken(nil)
+	seen := make(chan string, 1)
+	f.engine.set(func(w http.ResponseWriter, r *http.Request) {
+		seen <- r.Header.Get("Authorization")
+		enginePermissions(permissionPrincipalSet)(w, r)
+	})
+	rr := f.session(bearer)
+	if rr.Code != http.StatusNoContent {
+		t.Fatalf("admin bearer: got %d, want 204", rr.Code)
+	}
+	select {
+	case got := <-seen:
+		if got != "Bearer "+bearer {
+			t.Fatalf("engine saw %q, want the caller's bearer", got)
+		}
+	default:
+		t.Fatal("the engine never received the permission check")
+	}
+	c := rr.Result().Cookies()[0]
+
+	// Guest: the token verifies, but the engine grants no principal-set.
+	f.engine.set(enginePermissions("app-list", "app-view"))
+	rr = f.session(f.validToken(nil))
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("guest session: got %d, want 403", rr.Code)
+	}
+	if len(rr.Result().Cookies()) != 0 {
+		t.Fatalf("guest session must not set a cookie, got %v", rr.Result().Cookies())
+	}
+
+	// A direct bearer against the gate is refused the same way.
+	rr = f.get("/admin", map[string]string{"Authorization": "Bearer " + f.validToken(nil)})
+	if rr.Code != http.StatusForbidden {
+		t.Fatalf("guest bearer through gate: got %d, want 403", rr.Code)
+	}
+
+	// The cookie minted before the downgrade admits until its TTL: cookies are
+	// not rechecked against the engine.
+	rr = f.get("/admin", map[string]string{"Cookie": c.String()})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("pre-downgrade cookie: got %d, want 200", rr.Code)
+	}
+}
+
+// TestDexuserEngineUnavailable: an engine that cannot answer fails closed with
+// 503 — a 5xx, an unreachable URL, and an unset APP_MESH_DEXUSER_ENGINE_URL
+// all refuse the session rather than mint one.
+func TestDexuserEngineUnavailable(t *testing.T) {
+	t.Run("engine 5xx", func(t *testing.T) {
+		f := newDexuserFixture(t, "")
+		f.engine.set(engineStatus(http.StatusInternalServerError))
+
+		rr := f.session(f.validToken(nil))
+		if rr.Code != http.StatusServiceUnavailable {
+			t.Fatalf("engine 500: got %d, want 503", rr.Code)
+		}
+		if len(rr.Result().Cookies()) != 0 {
+			t.Fatalf("engine 500 must not set a cookie, got %v", rr.Result().Cookies())
+		}
+	})
+
+	t.Run("engine unreachable", func(t *testing.T) {
+		f := newDexuserFixture(t, "")
+		t.Setenv(envDexuserEngineURL, "http://127.0.0.1:1")
+		f.srv.dexuser = newDexuserAuth(&http.Client{Timeout: 5 * time.Second})
+		if f.srv.dexuser == nil {
+			t.Fatal("dexuser auth not configured")
+		}
+
+		rr := f.session(f.validToken(nil))
+		if rr.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unreachable engine: got %d, want 503", rr.Code)
+		}
+	})
+
+	t.Run("engine unset", func(t *testing.T) {
+		f := newDexuserFixture(t, "")
+		t.Setenv(envDexuserEngineURL, "")
+		f.srv.dexuser = newDexuserAuth(&http.Client{Timeout: 5 * time.Second})
+		if f.srv.dexuser == nil {
+			t.Fatal("dexuser auth not configured")
+		}
+
+		rr := f.session(f.validToken(nil))
+		if rr.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unset engine: got %d, want 503", rr.Code)
+		}
+		if len(rr.Result().Cookies()) != 0 {
+			t.Fatalf("unset engine must not set a cookie, got %v", rr.Result().Cookies())
+		}
+
+		// The token authenticates, but authorization cannot be checked: 503,
+		// not 401 and not an admitted request.
+		rr = f.get("/admin", map[string]string{"Authorization": "Bearer " + f.validToken(nil)})
+		if rr.Code != http.StatusServiceUnavailable {
+			t.Fatalf("unset engine through gate: got %d, want 503", rr.Code)
+		}
+	})
+}
+
+// TestDexuserAutomationClientExemption: the packaged automation client may
+// administer dex without principal-set, because the daemon's own scripts use
+// it. A different azp without the permission is still refused, an engine
+// failure still fails closed, and an explicit empty setting disables the
+// exemption.
+func TestDexuserAutomationClientExemption(t *testing.T) {
+	f := newDexuserFixture(t, "")
+
+	// The engine grants no principal-set to anyone.
+	f.engine.set(enginePermissions("app-view"))
+
+	automation := f.validToken(map[string]any{"azp": defaultDexuserAutomationClient})
+	if rr := f.session(automation); rr.Code != http.StatusNoContent {
+		t.Fatalf("automation session: got %d, want 204", rr.Code)
+	}
+	if rr := f.get("/admin", map[string]string{"Authorization": "Bearer " + automation}); rr.Code != http.StatusOK {
+		t.Fatalf("automation bearer through gate: got %d, want 200", rr.Code)
+	}
+
+	// A non-automation azp still needs the permission.
+	other := f.validToken(map[string]any{"azp": "someone-else"})
+	if rr := f.session(other); rr.Code != http.StatusForbidden {
+		t.Fatalf("other azp session: got %d, want 403", rr.Code)
+	}
+	if rr := f.get("/admin", map[string]string{"Authorization": "Bearer " + other}); rr.Code != http.StatusForbidden {
+		t.Fatalf("other azp through gate: got %d, want 403", rr.Code)
+	}
+
+	// No azp at all, engine down: fail closed.
+	f.engine.set(engineStatus(http.StatusInternalServerError))
+	if rr := f.session(f.validToken(nil)); rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("engine 500, non-automation: got %d, want 503", rr.Code)
+	}
+
+	// An explicit empty client disables the exemption.
+	f.engine.set(enginePermissions("app-view"))
+	t.Setenv(envDexuserAutomationClient, "")
+	f.srv.dexuser = newDexuserAuth(&http.Client{Timeout: 5 * time.Second})
+	if f.srv.dexuser == nil {
+		t.Fatal("dexuser auth not configured")
+	}
+	if rr := f.session(automation); rr.Code != http.StatusForbidden {
+		t.Fatalf("automation with the exemption disabled: got %d, want 403", rr.Code)
 	}
 }
 
@@ -479,7 +680,7 @@ func TestDexuserJWKSRefreshOnUnknownKid(t *testing.T) {
 	}
 
 	// The first verification fetches the JWKS.
-	if err := auth.verify(context.Background(), signJWT(t, key1, "k1", claims)); err != nil {
+	if _, err := auth.verify(context.Background(), signJWT(t, key1, "k1", claims)); err != nil {
 		t.Fatalf("first key rejected: %v", err)
 	}
 	if fetches != 1 {
@@ -490,7 +691,7 @@ func TestDexuserJWKSRefreshOnUnknownKid(t *testing.T) {
 	// and then verify.
 	rotated = true
 	time.Sleep(40 * time.Millisecond)
-	if err := auth.verify(context.Background(), signJWT(t, key2, "k2", claims)); err != nil {
+	if _, err := auth.verify(context.Background(), signJWT(t, key2, "k2", claims)); err != nil {
 		t.Fatalf("rotated key rejected: %v", err)
 	}
 	if fetches < 2 {

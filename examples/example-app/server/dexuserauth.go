@@ -7,7 +7,9 @@ package server
 // bearer token (an RS256 JWT from the configured issuer) for a session
 // cookie, DELETE /session revokes it, and every administration route accepts
 // that cookie or a bearer token directly — the cookie for a browser, the
-// bearer for the engine's scripts.
+// bearer for the engine's scripts. A bearer must also carry the engine's
+// principal-set permission, unless it belongs to the packaged automation
+// client; the token alone says nothing about authority.
 
 import (
 	"context"
@@ -22,6 +24,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,12 +36,28 @@ import (
 
 // The environment contract with the App Mesh launcher.
 const (
-	envDexuserIssuer   = "APP_MESH_DEXUSER_ISSUER"
-	envDexuserAudience = "APP_MESH_DEXUSER_AUDIENCE"
-	envDexuserTTL      = "APP_MESH_DEXUSER_SESSION_TTL"
+	envDexuserIssuer    = "APP_MESH_DEXUSER_ISSUER"
+	envDexuserAudience  = "APP_MESH_DEXUSER_AUDIENCE"
+	envDexuserTTL       = "APP_MESH_DEXUSER_SESSION_TTL"
+	envDexuserEngineURL = "APP_MESH_DEXUSER_ENGINE_URL"
+	// envDexuserAutomationClient names the packaged automation client. Its
+	// tokens may administer dex without principal-set: the daemon's own scripts
+	// use them, and the maintenance role deliberately carries no principal-set.
+	// An explicitly empty value disables the carve-out.
+	envDexuserAutomationClient = "APP_MESH_DEXUSER_AUTOMATION_CLIENT"
 
-	defaultDexuserAudience = "appmesh-api"
-	defaultDexuserTTL      = 30 * time.Minute
+	defaultDexuserAudience         = "appmesh-api"
+	defaultDexuserTTL              = 30 * time.Minute
+	defaultDexuserAutomationClient = "appmesh-automation"
+
+	// enginePermissionsPath is the engine endpoint that reports the caller's
+	// effective permissions for the bearer it is given.
+	enginePermissionsPath = "/appmesh/principals/self/permissions"
+
+	// permissionPrincipalSet is the engine permission that admits a principal to
+	// the Dex administration surface. A bearer without it must not mint a
+	// session or pass the /admin gate, whatever the UI shows.
+	permissionPrincipalSet = "principal-set"
 
 	// dexuserSessionCookie is the administration session cookie from POST
 	// /session. SameSite=Strict because the console is used from the UI's own
@@ -53,6 +72,10 @@ const (
 	// (http.DefaultClient, or dial/TLS timeouts only), so a hung issuer would
 	// otherwise stall every admin verification.
 	jwksFetchTimeout = 5 * time.Second
+
+	// engineFetchTimeout bounds the permission call to the App Mesh engine. It
+	// runs on the request path, so a hung engine must not hold the console.
+	engineFetchTimeout = 5 * time.Second
 )
 
 // jwksRetryWait is how often an unknown key id may trigger a refetch, so a
@@ -69,8 +92,16 @@ type dexuserAuth struct {
 	issuer   string
 	audience string
 	ttl      time.Duration
-	verifier *oidc.IDTokenVerifier
-	sessions *dexuserSessions
+	engine   string
+	// automationClient is the azp exempt from the engine permission check; empty
+	// disables the exemption.
+	automationClient string
+	verifier         *oidc.IDTokenVerifier
+	sessions         *dexuserSessions
+
+	// permissions asks the engine what a bearer may do. It gets the same root
+	// CAs as the issuer client, because the engine's TLS is signed by that CA.
+	permissions *http.Client
 }
 
 // newDexuserAuth reads the dexuser contract from the environment. It returns
@@ -83,6 +114,13 @@ func newDexuserAuth(client *http.Client) *dexuserAuth {
 	issuer := strings.TrimSuffix(strings.TrimSpace(os.Getenv(envDexuserIssuer)), "/")
 	if issuer == "" {
 		return nil
+	}
+
+	engine := strings.TrimSuffix(strings.TrimSpace(os.Getenv(envDexuserEngineURL)), "/")
+
+	automationClient := defaultDexuserAutomationClient
+	if v, ok := os.LookupEnv(envDexuserAutomationClient); ok {
+		automationClient = strings.TrimSpace(v)
 	}
 
 	audience := os.Getenv(envDexuserAudience)
@@ -104,9 +142,11 @@ func newDexuserAuth(client *http.Client) *dexuserAuth {
 		client: &http.Client{Timeout: jwksFetchTimeout, Transport: client.Transport},
 	}
 	auth := &dexuserAuth{
-		issuer:   issuer,
-		audience: audience,
-		ttl:      ttl,
+		issuer:           issuer,
+		audience:         audience,
+		ttl:              ttl,
+		engine:           engine,
+		automationClient: automationClient,
 		verifier: oidc.NewVerifier(issuer, keySet, &oidc.Config{
 			// The audience check is the "aud contains the configured audience"
 			// rule; the OIDC verifier applies it to a string or an array aud
@@ -115,7 +155,8 @@ func newDexuserAuth(client *http.Client) *dexuserAuth {
 			ClientID:             audience,
 			SupportedSigningAlgs: []string{"RS256"},
 		}),
-		sessions: newDexuserSessions(ttl),
+		sessions:    newDexuserSessions(ttl),
+		permissions: &http.Client{Timeout: engineFetchTimeout, Transport: client.Transport},
 	}
 	return auth
 }
@@ -140,14 +181,77 @@ func parseDexuserTTL(v string) (time.Duration, error) {
 
 // verify checks a bearer token: an RS256 signature over the issuer's JWKS, the
 // exact issuer, a present and unexpired exp, and an aud containing the
-// configured audience.
-func (a *dexuserAuth) verify(ctx context.Context, bearer string) error {
-	_, err := a.verifier.Verify(ctx, bearer)
-	return err
+// configured audience. The verified token is returned so callers can read its
+// signed claims without verifying it again.
+func (a *dexuserAuth) verify(ctx context.Context, bearer string) (*oidc.IDToken, error) {
+	return a.verifier.Verify(ctx, bearer)
+}
+
+// authorizeBearer reports whether a verified bearer may use the administration
+// surface. The packaged automation client is exempt because the daemon's own
+// scripts call dexuser with it and its maintenance role carries no
+// principal-set. Every other bearer needs that permission from the engine. The
+// result is an HTTP status for the refusal: 200 when admitted, 403 when the
+// engine answers and the permission is not there, and 503 when the engine
+// cannot answer at all — an unset engine URL, a transport error, a 5xx, or an
+// unreadable body. The check fails closed because verifying the token alone
+// says who the caller is, not what the caller may administer.
+func (a *dexuserAuth) authorizeBearer(ctx context.Context, bearer string, token *oidc.IDToken) int {
+	if a.automationClient != "" {
+		var claims struct {
+			AuthorizedParty string `json:"azp"`
+		}
+		if err := token.Claims(&claims); err == nil && claims.AuthorizedParty == a.automationClient {
+			log.Printf("dexuser: admitting the automation client %q without a permission check", a.automationClient)
+			return http.StatusOK
+		}
+	}
+
+	if a.engine == "" {
+		log.Printf("dexuser: %s is unset; refusing bearer authorization", envDexuserEngineURL)
+		return http.StatusServiceUnavailable
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.engine+enginePermissionsPath, nil)
+	if err != nil {
+		log.Printf("dexuser: engine permission request: %v", err)
+		return http.StatusServiceUnavailable
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+
+	resp, err := a.permissions.Do(req)
+	if err != nil {
+		log.Printf("dexuser: engine permission check failed: %v", err)
+		return http.StatusServiceUnavailable
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= http.StatusInternalServerError {
+		log.Printf("dexuser: engine permission check answered %s", resp.Status)
+		return http.StatusServiceUnavailable
+	}
+	if resp.StatusCode != http.StatusOK {
+		// The engine will not authorize this bearer's request (401, 403, or
+		// anything else): no administration rights.
+		log.Printf("dexuser: engine permission check answered %s", resp.Status)
+		return http.StatusForbidden
+	}
+
+	var permissions []string
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&permissions); err != nil {
+		log.Printf("dexuser: parsing engine permissions: %v", err)
+		return http.StatusServiceUnavailable
+	}
+	if slices.Contains(permissions, permissionPrincipalSet) {
+		return http.StatusOK
+	}
+	return http.StatusForbidden
 }
 
 // handleDexuserSession serves POST /session: a Bearer token in, a session
-// cookie out. 204 with the cookie on success, 401 on anything else.
+// cookie out. 204 with the cookie on success, 401 when the token is missing or
+// invalid, 403 when the engine does not grant principal-set, 503 when the
+// engine cannot answer.
 func (s *Server) handleDexuserSession(w http.ResponseWriter, r *http.Request) {
 	if s.dexuser == nil {
 		dexuserUnauthorized(w, "dexuser authentication is not configured ("+envDexuserIssuer+" is unset)")
@@ -158,9 +262,18 @@ func (s *Server) handleDexuserSession(w http.ResponseWriter, r *http.Request) {
 		dexuserUnauthorized(w, "missing bearer token")
 		return
 	}
-	if err := s.dexuser.verify(r.Context(), bearer); err != nil {
+	token, err := s.dexuser.verify(r.Context(), bearer)
+	if err != nil {
 		log.Printf("dexuser: session token rejected: %v", err)
 		dexuserUnauthorized(w, "invalid bearer token")
+		return
+	}
+	// A valid token only proves who the caller is. Minting a session over Dex
+	// accounts requires the engine's principal-set permission, or the
+	// automation client exemption.
+	if status := s.dexuser.authorizeBearer(r.Context(), bearer, token); status != http.StatusOK {
+		log.Printf("dexuser: session bearer refused with %d", status)
+		dexuserRefused(w, status)
 		return
 	}
 	id := s.dexuser.sessions.mint()
@@ -184,8 +297,9 @@ func (s *Server) handleDexuserLogout(w http.ResponseWriter, r *http.Request) {
 }
 
 // dexuserAdmit runs the gate's authentication — a valid session cookie or a
-// valid bearer token — writing the same brief 401 page when it refuses. It
-// returns the session id, empty for a bearer caller, which carries no session.
+// valid, authorized bearer token — writing the same brief refusal page when it
+// refuses. It returns the session id, empty for a bearer caller, which carries
+// no session.
 func (s *Server) dexuserAdmit(w http.ResponseWriter, r *http.Request) (string, bool) {
 	if s.dexuser == nil {
 		dexuserUnauthorized(w, "dexuser authentication is not configured ("+envDexuserIssuer+" is unset)")
@@ -193,9 +307,19 @@ func (s *Server) dexuserAdmit(w http.ResponseWriter, r *http.Request) (string, b
 	}
 
 	if bearer := bearerToken(r); bearer != "" {
-		if err := s.dexuser.verify(r.Context(), bearer); err != nil {
+		token, err := s.dexuser.verify(r.Context(), bearer)
+		if err != nil {
 			log.Printf("dexuser: bearer token rejected: %v", err)
 			dexuserUnauthorized(w, "invalid bearer token")
+			return "", false
+		}
+		// A bearer used directly against the gate needs the same permission a
+		// session exchange does, unless it is the automation client. Cookies are
+		// not rechecked: they were minted only after this check passed and stay
+		// valid until their TTL.
+		if status := s.dexuser.authorizeBearer(r.Context(), bearer, token); status != http.StatusOK {
+			log.Printf("dexuser: bearer refused with %d", status)
+			dexuserRefused(w, status)
 			return "", false
 		}
 		return "", true
@@ -210,8 +334,8 @@ func (s *Server) dexuserAdmit(w http.ResponseWriter, r *http.Request) (string, b
 }
 
 // dexuserGate admits a request to the administration surface with either a
-// valid session cookie or a valid bearer token. Anything else gets the same
-// brief 401 page, whichever check failed.
+// valid session cookie or a valid, authorized bearer token. Anything else gets
+// the same brief refusal page, whichever check failed.
 func (s *Server) dexuserGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, ok := s.dexuserAdmit(w, r)
@@ -281,6 +405,22 @@ func dexuserUnauthorized(w http.ResponseWriter, detail string) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(http.StatusUnauthorized)
 	fmt.Fprintf(w, "<!DOCTYPE html><html><head><title>401 Unauthorized</title></head><body><p>dexuser: authentication required.</p><p>%s</p></body></html>\n", detail)
+}
+
+// dexuserRefused writes the brief page for a bearer the engine will not
+// authorize: 403 when the caller lacks principal-set, 503 when the engine
+// cannot answer. The console fails closed; the reason is in the server log.
+func dexuserRefused(w http.ResponseWriter, status int) {
+	detail := "the bearer lacks the " + permissionPrincipalSet + " permission"
+	if status == http.StatusServiceUnavailable {
+		detail = "the App Mesh engine is unavailable"
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, "<!DOCTYPE html><html><head><title>%d %s</title></head><body><p>dexuser: administration access denied.</p><p>%s</p></body></html>\n",
+		status, http.StatusText(status), detail)
 }
 
 // dexuserSessions is the in-memory session store: random ids mapped to

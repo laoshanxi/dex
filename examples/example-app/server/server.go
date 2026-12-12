@@ -154,8 +154,8 @@ func New(opts Options) (*Server, error) {
 	// prevent.
 	s.dexuser = newDexuserAuth(client)
 	if s.dexuser != nil {
-		log.Printf("dexuser: administration authentication enabled (issuer %s, audience %s, session ttl %s)",
-			s.dexuser.issuer, s.dexuser.audience, s.dexuser.ttl)
+		log.Printf("dexuser: administration authentication enabled (issuer %s, audience %s, session ttl %s, engine %q, automation client %q)",
+			s.dexuser.issuer, s.dexuser.audience, s.dexuser.ttl, s.dexuser.engine, s.dexuser.automationClient)
 	} else {
 		log.Printf("dexuser: %s is unset; the administration routes answer 401", envDexuserIssuer)
 	}
