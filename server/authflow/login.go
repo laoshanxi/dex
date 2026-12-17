@@ -236,8 +236,7 @@ const samlRelayPage = `<!DOCTYPE html>
 </body>
 </html>`
 
-// samlRelayContentSecurityPolicy is the relay page's own policy. Unlike every
-// other dex page it cannot pin form-action: the form targets the
-// operator-configured IdP, which is cross-origin by design. Its auto-submit
-// script is pinned by hash like the template scripts.
+// samlRelayContentSecurityPolicy is the relay page's own policy. Its form
+// targets the operator-configured IdP, which is cross-origin by design; its
+// auto-submit script is pinned by hash like the template scripts.
 const samlRelayContentSecurityPolicy = `default-src 'self'; script-src 'sha256-HdxQyL07OTOBHJ0uJMVI/zySIjdTRefIZGlswnjxwwY='; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`

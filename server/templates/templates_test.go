@@ -211,7 +211,9 @@ func TestContentSecurityPolicyPinsRenderedScripts(t *testing.T) {
 		for _, m := range re.FindAllStringSubmatch(body, -1) {
 			sum := sha256.Sum256([]byte(m[1]))
 			hash := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-			if !strings.Contains(contentSecurityPolicy, hash) {
+			// A hash source is only valid single-quoted; a bare token is dropped as
+			// an invalid source and the browser blocks the script.
+			if !strings.Contains(contentSecurityPolicy, "'"+hash+"'") {
 				t.Errorf("%s: rendered script (%q...) hash %s is not pinned by the default CSP", name, m[1][:min(40, len(m[1]))], hash)
 			}
 		}
@@ -221,10 +223,27 @@ func TestContentSecurityPolicyPinsRenderedScripts(t *testing.T) {
 	// why the policy carries 'unsafe-hashes'.
 	sum := sha256.Sum256([]byte("startWebAuthn()"))
 	onclickHash := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-	if !strings.Contains(contentSecurityPolicy, onclickHash) {
+	if !strings.Contains(contentSecurityPolicy, "'"+onclickHash+"'") {
 		t.Errorf("onclick handler hash %s is not pinned by the default CSP", onclickHash)
 	}
 	if !strings.Contains(contentSecurityPolicy, "'unsafe-hashes'") {
 		t.Error("policy must carry 'unsafe-hashes' for the pinned onclick attribute")
+	}
+
+	// Hash sources must not appear unquoted: the browser discards them as invalid.
+	if regexp.MustCompile(`(?:^|[ ;])sha256-`).MatchString(contentSecurityPolicy) {
+		t.Error("default CSP carries an unquoted sha256 source; hash sources are only valid single-quoted")
+	}
+}
+
+// TestContentSecurityPolicyOmitsFormAction: Chrome applies form-action to the
+// whole redirect chain after a form POST. Consent, password login, MFA and
+// logout forms post to this origin and then redirect to the client's
+// redirect_uri or post_logout_redirect_uri, a different origin, so
+// form-action 'self' cancels the redirect with ERR_ABORTED after the server
+// already consumed the request.
+func TestContentSecurityPolicyOmitsFormAction(t *testing.T) {
+	if strings.Contains(contentSecurityPolicy, "form-action") {
+		t.Error("default CSP must not carry form-action: it blocks post-submit redirects to the client's redirect_uri")
 	}
 }

@@ -22,7 +22,7 @@ import (
 // Scripts are admitted only by hash, taken of the RENDERED script — Go's
 // html/template strips JS comments while executing a template, so a hash of
 // the template file itself would not match what the browser sees (this is
-// pinned by test). The pinned scripts are the login page's double-submit
+// pinned by test). The pinned scripts are the password page's double-submit
 // guard, the home page's cosmetic script, and both renderings of the WebAuthn
 // page (its template interpolates the mode into the script body, so it hashes
 // once per mode). 'unsafe-hashes' is required to admit an event-handler
@@ -31,20 +31,24 @@ import (
 // a few one-off style attributes and a custom theme may add more, and with
 // scripts pinned an injected style has no script to exfiltrate with. The TOTP
 // QR code is an inline data: image. Every form the pages carry posts to this
-// origin.
+// origin, but a successful form POST (consent, password login, MFA, logout)
+// redirects to the client's redirect_uri or post_logout_redirect_uri, which is
+// normally another origin: Chrome applies form-action to the whole redirect
+// chain after a form submission, so form-action 'self' would cancel that
+// redirect with ERR_ABORTED even though the server already consumed the
+// request. The directive is therefore not part of the default policy.
 const contentSecurityPolicy = `default-src 'self'; ` +
 	`script-src 'self' 'unsafe-hashes' ` +
-	`sha256-8L66wXkInDnVEdLxlrsFPaRkqIpBKhVd5kdLxX6AvFk= ` + // password.html: double-submit guard
-	`sha256-5QC12jcJ2qSvtIn2n6IYhr3QnSI4h442g7D6jo7gTCg= ` + // home.html
-	`sha256-rUmI502fe3WlNC775WDZ4Th8Q8osA4V8+3dvsvNDG0E= ` + // webauthn_verify.html, register mode
-	`sha256-gWMavHXdBk6Mc0OF2l0aSmqxBzjbsQXp7WDwp5SRLGw= ` + // webauthn_verify.html, login mode
-	`sha256-Bo+ax59ifGwX4wU5CQffhIR21rzQ1Tuoz9tLQ6o7taU=; ` + // onclick="startWebAuthn()"
+	`'sha256-8L66wXkInDnVEdLxlrsFPaRkqIpBKhVd5kdLxX6AvFk=' ` + // password.html: double-submit guard
+	`'sha256-5QC12jcJ2qSvtIn2n6IYhr3QnSI4h442g7D6jo7gTCg=' ` + // home.html
+	`'sha256-rUmI502fe3WlNC775WDZ4Th8Q8osA4V8+3dvsvNDG0E=' ` + // webauthn_verify.html, register mode
+	`'sha256-gWMavHXdBk6Mc0OF2l0aSmqxBzjbsQXp7WDwp5SRLGw=' ` + // webauthn_verify.html, login mode
+	`'sha256-Bo+ax59ifGwX4wU5CQffhIR21rzQ1Tuoz9tLQ6o7taU='; ` + // onclick="startWebAuthn()"
 	`style-src 'self' 'unsafe-inline'; ` +
 	`img-src 'self' data:; ` +
 	`frame-ancestors 'none'; ` +
 	`base-uri 'none'; ` +
-	`object-src 'none'; ` +
-	`form-action 'self'`
+	`object-src 'none'`
 
 // SetSecurityHeaders sets the browser-hardening headers every HTML page dex
 // serves carries: no MIME sniffing, no framing, no caching of credential-bearing

@@ -19,7 +19,12 @@ func TestSAMLRelayPageScriptHashPinned(t *testing.T) {
 	}
 	sum := sha256.Sum256([]byte(m[1]))
 	hash := "sha256-" + base64.StdEncoding.EncodeToString(sum[:])
-	if !strings.Contains(samlRelayContentSecurityPolicy, hash) {
+	// A hash source is only valid single-quoted; a bare token is dropped as an
+	// invalid source and the browser blocks the script.
+	if !strings.Contains(samlRelayContentSecurityPolicy, "'"+hash+"'") {
 		t.Errorf("script hash %s is missing from samlRelayContentSecurityPolicy", hash)
+	}
+	if regexp.MustCompile(`(?:^|[ ;])sha256-`).MatchString(samlRelayContentSecurityPolicy) {
+		t.Error("samlRelayContentSecurityPolicy carries an unquoted sha256 source")
 	}
 }
